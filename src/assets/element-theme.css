@@ -1,0 +1,109 @@
+/* Element Plus 主题色定制 */
+:root {
+    --el-color-primary: #409EFF;
+    --el-color-success: #67C23A;
+    --el-color-warning: #E6A23C;
+    --el-color-danger: #F56C6C;
+    --el-color-info: #909399;
+  }
+  
+  /* 主色调按钮 */
+  .el-button--primary {
+    background-color: var(--el-color-primary);
+    border-color: var(--el-color-primary);
+  }
+  
+  .el-button--primary:hover {
+    background-color: #409EFF;
+    border-color: #409EFF;
+  }
+  
+  .el-button--primary:focus {
+    background-color: var(--el-color-primary);
+    border-color: var(--el-color-primary);
+  }
+  
+  /* 成功色调按钮 */
+  .el-button--success {
+    background-color: var(--el-color-success);
+    border-color: var(--el-color-success);
+  }
+  
+  .el-button--success:hover {
+    background-color: #67C23A;
+    border-color: #67C23A;
+  }
+  
+  /* 警告色调按钮 */
+  .el-button--warning {
+    background-color: var(--el-color-warning);
+    border-color: var(--el-color-warning);
+  }
+  
+  .el-button--warning:hover {
+    background-color: #e66a00;
+    border-color: #e66a00;
+  }
+  
+  /* 危险色调按钮 */
+  .el-button--danger {
+    background-color: var(--el-color-danger);
+    border-color: var(--el-color-danger);
+  }
+  
+  .el-button--danger:hover {
+    background-color: #d64141;
+    border-color: #d93636;
+  }
+  
+  /* 信息色调按钮 */
+  .el-button--info {
+    background-color: var(--el-color-info);
+    border-color: var(--el-color-info);
+  }
+  
+  .el-button--info:hover {
+    background-color: #6b7785;
+    border-color: #6b7785;
+  }
+  
+  /* Tag 标签颜色 */
+  .el-tag {
+    border-color: transparent;
+  }
+  
+  .el-tag--danger {
+    background-color: rgba(245, 63, 63, 0.1);
+    color: var(--el-color-danger);
+  }
+  
+  .el-tag--warning {
+    background-color: rgba(255, 125, 0, 0.1);
+    color: var(--el-color-warning);
+  }
+  
+  .el-tag--success {
+    background-color: rgba(0, 180, 42, 0.1);
+    color: var(--el-color-success);
+  }
+  
+  /* 开关组件 */
+  .el-switch.is-checked .el-switch__core {
+    border-color: var(--el-color-primary);
+    background-color: var(--el-color-primary);
+  }
+  
+  /* 分页组件 */
+  .el-pagination.is-background .el-pager li:not(.is-disabled).is-active {
+    background-color: var(--el-color-primary);
+    color: white;
+  }
+  
+  .el-pagination.is-background .el-pager li:not(.is-disabled):hover {
+    color: var(--el-color-primary);
+  }
+  
+  /* 对话框 */
+  .el-dialog__headerbtn:hover .el-dialog__close {
+    color: var(--el-color-primary);
+  }
