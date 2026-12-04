@@ -26,6 +26,14 @@ export function addUser(data) {
   })
 }
 
+export function deleteUsers(userIds) {
+  return request({
+    url: '/api/userAdmin/batch',
+    method: 'delete',
+    data: userIds
+  })
+}
+
 export function getOrgOptions(orgType) {
   return request({
     url: '/api/userAdmin/org/options',

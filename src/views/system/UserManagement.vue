@@ -20,13 +20,20 @@
 
     <div class="operation-container">
       <el-button type="primary" @click="handleAdd" :icon="Plus">新增员工</el-button>
-      <el-button type="danger" :disabled="isMultiple" @click="handleDelete" :icon="Delete">
+      <el-button
+        type="danger"
+        :disabled="isMultiple || deleting"
+        :loading="deleting"
+        @click="handleDelete"
+        :icon="Delete"
+      >
         批量删除
       </el-button>
     </div>
 
     <div class="table-container">
       <el-table
+        ref="userTableRef"
         v-loading="loading"
         :data="userList"
         row-key="userId"
@@ -34,7 +41,12 @@
         border
         stripe
       >
-        <el-table-column type="selection" width="52" align="center" />
+        <el-table-column
+          type="selection"
+          width="52"
+          align="center"
+          :selectable="isRowSelectable"
+        />
         <el-table-column label="姓名" prop="username" min-width="100" fixed="left" />
         <el-table-column label="工号" prop="employeeId" min-width="110" />
         <el-table-column label="手机号" prop="phone" min-width="130" />
@@ -69,10 +81,19 @@
         <el-table-column label="生产线" prop="line" width="90" align="center">
           <template #default="{ row }">{{ row.line || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right" align="center">
+        <el-table-column label="操作" width="190" fixed="right" align="center">
           <template #default="{ row }">
             <el-button size="small" type="primary" @click="handleEdit(row)" :icon="Edit">
               编辑
+            </el-button>
+            <el-button
+              size="small"
+              type="danger"
+              :icon="Delete"
+              :disabled="row.userId === currentUserId || deleting"
+              @click="handleDeleteRow(row)"
+            >
+              删除
             </el-button>
           </template>
         </el-table-column>
@@ -400,10 +421,11 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import {
   addUser,
+  deleteUsers,
   getOrgOptions,
   getOrgRoles,
   getPostOptions,
@@ -412,9 +434,12 @@ import {
 } from '@/api/user/userInfo'
 
 const loading = ref(false)
+const deleting = ref(false)
 const userList = ref([])
 const total = ref(0)
 const ids = ref([])
+const userTableRef = ref()
+const currentUserId = computed(() => Number(localStorage.getItem('userId')))
 
 const groupList = ref([])
 const classList = ref([])
@@ -630,6 +655,8 @@ const handleSelectionChange = selection => {
   ids.value = selection.map(item => item.userId)
 }
 
+const isRowSelectable = row => Number(row.userId) !== currentUserId.value
+
 const handleAdd = async () => {
   try {
     await loadOptions()
@@ -722,8 +749,50 @@ const handleSupportChange = value => {
     : form.supportLine || form.line || lineOptions.value[0]?.value || null
 }
 
+const confirmDelete = async rows => {
+  const userIds = rows.map(row => Number(row.userId)).filter(Boolean)
+  if (userIds.length === 0) {
+    ElMessage.warning('请选择要删除的员工')
+    return
+  }
+  if (userIds.includes(currentUserId.value)) {
+    ElMessage.warning('不能删除当前登录账号')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确定删除选中的 ${userIds.length} 名员工吗？删除后账号将停用并从用户列表移除，历史业务数据仍会保留。`,
+      '删除员工',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    deleting.value = true
+    const res = await deleteUsers(userIds)
+    ElMessage.success(`已删除 ${res.data ?? userIds.length} 名员工`)
+    ids.value = []
+    userTableRef.value?.clearSelection()
+    if (userList.value.length === userIds.length && queryParams.pageNum > 1) {
+      queryParams.pageNum -= 1
+    }
+    await getList()
+  } catch (error) {
+    // 用户取消时无需提示，接口错误由请求层统一处理。
+  } finally {
+    deleting.value = false
+  }
+}
+
 const handleDelete = () => {
-  ElMessage.warning('批量删除接口还没有接入')
+  const rows = userList.value.filter(row => ids.value.includes(row.userId))
+  confirmDelete(rows)
+}
+
+const handleDeleteRow = row => {
+  confirmDelete([row])
 }
 
 const submitForm = async () => {

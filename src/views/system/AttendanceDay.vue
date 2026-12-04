@@ -49,37 +49,91 @@
           <el-input
             v-model="employeeKeyword"
             clearable
-            placeholder="搜索员工姓名"
+            placeholder="搜索姓名、工号、岗位"
             :prefix-icon="Search"
             class="employee-search"
           />
-          <div class="select-all">
-            <el-checkbox
-              v-model="selectAllEmployees"
-              :indeterminate="isIndeterminate"
-              @change="handleSelectAll"
-            >
-              选择全部员工（{{ filteredEmployees.length }}人）
-            </el-checkbox>
+          <div class="tree-filters">
+            <el-select v-model="memberFilters.sectionType" clearable placeholder="工段类型">
+              <el-option
+                v-for="item in sectionTypeOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+            <el-select v-model="memberFilters.sectionName" clearable placeholder="工段">
+              <el-option
+                v-for="item in sectionNameOptions"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+            <el-select v-model="memberFilters.lineCode" clearable placeholder="线段">
+              <el-option
+                v-for="item in lineCodeOptions"
+                :key="item"
+                :label="lineCodeLabel(item)"
+                :value="item"
+              />
+            </el-select>
+            <el-select v-model="memberFilters.postName" clearable placeholder="岗位">
+              <el-option
+                v-for="item in postNameOptions"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
           </div>
-          <el-scrollbar max-height="430px">
-            <el-checkbox-group
-              v-model="selectedEmployeeIds"
-              class="employee-list"
-              @change="updateSelectAllState"
+          <div class="tree-actions">
+            <el-button link type="primary" @click="selectFilteredMembers">
+              全选当前筛选
+            </el-button>
+            <el-button link @click="clearMemberSelection">清空选择</el-button>
+            <span class="tree-count">已选 {{ selectedEmployeeIds.length }} 人</span>
+          </div>
+          <el-scrollbar max-height="430px" class="member-tree-scroll">
+            <el-tree
+              ref="memberTreeRef"
+              :data="memberTreeData"
+              node-key="key"
+              show-checkbox
+              default-expand-all
+              check-on-click-node
+              empty-text="暂无匹配员工"
+              @check="handleMemberTreeCheck"
             >
-              <el-checkbox
-                v-for="employee in filteredEmployees"
-                :key="employee.userId"
-                :label="employee.userId"
-                class="employee-row"
-              >
-                <div class="employee-name">{{ employee.userName }}</div>
-                <div class="employee-meta">
-                  {{ employee.employeeId || '-' }} · {{ employee.position || '未设置岗位' }}
+              <template #default="{ data }">
+                <div v-if="data.type === 'employee'" class="tree-employee">
+                  <div class="tree-employee-main">
+                    <span class="tree-employee-name">{{ data.assignment.userName }}</span>
+                    <el-tag
+                      v-if="data.assignment.assignmentType"
+                      size="small"
+                      :type="data.assignment.assignmentType === 'SUPPORT' ? 'warning' : 'info'"
+                    >
+                      {{ data.assignment.assignmentType === 'SUPPORT' ? '支援岗' : '主岗' }}
+                    </el-tag>
+                    <el-tag v-else size="small" type="info" effect="plain">
+                      未配置
+                    </el-tag>
+                  </div>
+                  <div class="tree-employee-meta">
+                    {{ data.assignment.employeeId || '-' }}
+                    · {{ data.assignment.postName || '未配置岗位' }}
+                    <template v-if="data.assignment.lineCode">
+                      · {{ lineCodeLabel(data.assignment.lineCode) }}
+                    </template>
+                  </div>
                 </div>
-              </el-checkbox>
-            </el-checkbox-group>
+                <div v-else class="tree-group-label">
+                  {{ data.label }}
+                  <span v-if="data.count" class="tree-node-count">{{ data.count }}</span>
+                </div>
+              </template>
+            </el-tree>
           </el-scrollbar>
         </el-card>
       </el-col>
@@ -222,7 +276,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
@@ -240,7 +294,7 @@ import {
 } from '@element-plus/icons-vue'
 import {
   createAttendanceEventsBatch,
-  getAttendanceMembers,
+  getAttendanceMemberAssignments,
   getAttendanceTeams,
   saveAttendanceDays
 } from '@/api/attendance/attendanceDay'
@@ -248,9 +302,10 @@ import {
 const router = useRouter()
 const teams = ref([])
 const teamId = ref(null)
-const employees = ref([])
+const memberAssignments = ref([])
 const employeeKeyword = ref('')
-const selectedEmployeeIds = ref([])
+const selectedAssignments = ref([])
+const memberTreeRef = ref(null)
 const calendarValue = ref(new Date())
 const selectedDates = ref([])
 const selectedShiftType = ref('DAY')
@@ -260,8 +315,12 @@ const remark = ref('')
 const eventStartTime = ref('')
 const eventEndTime = ref('')
 const submitting = ref(false)
-const selectAllEmployees = ref(false)
-const isIndeterminate = ref(false)
+const memberFilters = reactive({
+  sectionType: '',
+  sectionName: '',
+  lineCode: '',
+  postName: ''
+})
 
 const shiftOptions = [
   { value: 'DAY', label: '白班', time: '07:50 - 16:20', color: '#e6a23c' },
@@ -291,16 +350,88 @@ const eventDurationText = computed(() => {
   }
   return `时长 ${((end - start) / 60).toFixed(2).replace(/\.00$/, '')} 小时`
 })
-const filteredEmployees = computed(() => {
+const filteredMemberAssignments = computed(() => {
   const keyword = employeeKeyword.value.trim()
-  if (!keyword) return employees.value
-  return employees.value.filter(employee =>
-    (employee.userName || '').includes(keyword) ||
-    (employee.employeeId || '').includes(keyword)
-  )
+  return memberAssignments.value.filter(item => {
+    if (memberFilters.sectionType && item.sectionType !== memberFilters.sectionType) return false
+    if (memberFilters.sectionName && item.sectionName !== memberFilters.sectionName) return false
+    if (memberFilters.lineCode && item.lineCode !== memberFilters.lineCode) return false
+    if (memberFilters.postName && item.postName !== memberFilters.postName) return false
+    if (!keyword) return true
+    return [
+      item.userName,
+      item.employeeId,
+      item.sectionName,
+      item.postName,
+      item.lineCode
+    ].some(value => String(value || '').includes(keyword))
+  })
 })
 
+const sectionTypeOptions = computed(() => {
+  const map = new Map()
+  memberAssignments.value.forEach(item => {
+    if (item.sectionType) {
+      map.set(item.sectionType, item.sectionTypeName || sectionTypeLabel(item.sectionType))
+    }
+  })
+  return Array.from(map, ([value, label]) => ({ value, label }))
+})
+
+const sectionNameOptions = computed(() => uniqueValues(
+  memberAssignments.value
+    .filter(item => !memberFilters.sectionType || item.sectionType === memberFilters.sectionType)
+    .map(item => item.sectionName)
+))
+
+const lineCodeOptions = computed(() => uniqueValues(
+  memberAssignments.value
+    .filter(item => !memberFilters.sectionType || item.sectionType === memberFilters.sectionType)
+    .filter(item => !memberFilters.sectionName || item.sectionName === memberFilters.sectionName)
+    .map(item => item.lineCode)
+))
+
+const postNameOptions = computed(() => uniqueValues(
+  memberAssignments.value
+    .filter(item => !memberFilters.sectionType || item.sectionType === memberFilters.sectionType)
+    .filter(item => !memberFilters.sectionName || item.sectionName === memberFilters.sectionName)
+    .filter(item => !memberFilters.lineCode || item.lineCode === memberFilters.lineCode)
+    .map(item => item.postName)
+))
+
+const memberTreeData = computed(() => buildMemberTree(filteredMemberAssignments.value))
+const selectedEmployeeIds = computed(() =>
+  Array.from(new Set(selectedAssignments.value.map(item => item.userId)))
+)
+
 onMounted(loadTeams)
+
+watch(
+  () => [
+    memberFilters.sectionType,
+    memberFilters.sectionName,
+    memberFilters.lineCode,
+    memberFilters.postName,
+    employeeKeyword.value
+  ],
+  () => {
+    if (memberFilters.sectionName
+        && !sectionNameOptions.value.includes(memberFilters.sectionName)) {
+      memberFilters.sectionName = ''
+    }
+    if (memberFilters.lineCode
+        && !lineCodeOptions.value.includes(memberFilters.lineCode)) {
+      memberFilters.lineCode = ''
+    }
+    if (memberFilters.postName
+        && !postNameOptions.value.includes(memberFilters.postName)) {
+      memberFilters.postName = ''
+    }
+    nextTick(restoreTreeChecks)
+  }
+)
+
+watch(memberTreeData, () => nextTick(restoreTreeChecks))
 
 async function loadTeams() {
   try {
@@ -321,29 +452,61 @@ async function handleTeamChange() {
 
 async function loadMembers() {
   if (!teamId.value) {
-    employees.value = []
+    memberAssignments.value = []
     return
   }
   try {
-    const res = await getAttendanceMembers(teamId.value)
-    employees.value = res.data || []
+    const res = await getAttendanceMemberAssignments(teamId.value)
+    memberAssignments.value = res.data || []
+    selectedAssignments.value = []
+    await nextTick()
+    restoreTreeChecks()
   } catch (error) {
     // 通用请求错误已由 request.js 统一提示。
   }
 }
 
-function handleSelectAll(checked) {
-  selectedEmployeeIds.value = checked
-    ? filteredEmployees.value.map(employee => employee.userId)
-    : []
-  updateSelectAllState()
+function handleMemberTreeCheck() {
+  if (!memberTreeRef.value) return
+  const visibleAssignments = flattenEmployeeNodes(memberTreeData.value)
+  const visibleUserIds = new Set(visibleAssignments.map(item => item.userId))
+  const hiddenSelections = selectedAssignments.value.filter(
+    item => !visibleUserIds.has(item.userId)
+  )
+  const checkedAssignments = memberTreeRef.value
+    .getCheckedNodes(true)
+    .filter(node => node.type === 'employee')
+    .map(node => node.assignment)
+  const normalized = normalizeAssignmentSelection([
+    ...hiddenSelections,
+    ...checkedAssignments
+  ])
+  if (normalized.duplicate) {
+    ElMessage.warning('同一员工选择了多个岗位，已只保留一个岗位')
+  }
+  selectedAssignments.value = normalized.assignments
+  nextTick(restoreTreeChecks)
 }
 
-function updateSelectAllState() {
-  const filteredIds = filteredEmployees.value.map(employee => employee.userId)
-  const selected = selectedEmployeeIds.value.filter(id => filteredIds.includes(id))
-  selectAllEmployees.value = filteredIds.length > 0 && selected.length === filteredIds.length
-  isIndeterminate.value = selected.length > 0 && selected.length < filteredIds.length
+function selectFilteredMembers() {
+  const normalized = normalizeAssignmentSelection([
+    ...selectedAssignments.value,
+    ...pickPrimaryAssignments(filteredMemberAssignments.value)
+  ])
+  selectedAssignments.value = normalized.assignments
+  nextTick(restoreTreeChecks)
+}
+
+function clearMemberSelection() {
+  selectedAssignments.value = []
+  memberTreeRef.value?.setCheckedKeys([])
+}
+
+function restoreTreeChecks() {
+  if (!memberTreeRef.value) return
+  memberTreeRef.value.setCheckedKeys(
+    selectedAssignments.value.map(item => assignmentKey(item))
+  )
 }
 
 function toggleDate(date) {
@@ -416,9 +579,7 @@ async function submitAttendance() {
       ElMessage.success(`已保存 ${records.length} 条考勤`)
     }
     selectedDates.value = []
-    selectedEmployeeIds.value = []
-    selectAllEmployees.value = false
-    isIndeterminate.value = false
+    clearMemberSelection()
     remark.value = ''
     eventStartTime.value = ''
     eventEndTime.value = ''
@@ -430,7 +591,7 @@ async function submitAttendance() {
 }
 
 function resetForm() {
-  selectedEmployeeIds.value = []
+  clearMemberSelection()
   selectedDates.value = []
   selectedShiftType.value = 'DAY'
   workStatus.value = 'WORK'
@@ -438,8 +599,6 @@ function resetForm() {
   remark.value = ''
   eventStartTime.value = ''
   eventEndTime.value = ''
-  selectAllEmployees.value = false
-  isIndeterminate.value = false
 }
 
 function buildEventRecords() {
@@ -458,6 +617,187 @@ function buildEventRecords() {
     })
   })
   return records
+}
+
+function buildMemberTree(assignments) {
+  const roots = new Map()
+  const rootOrder = ['LEAF', 'SILK', 'STEM', 'COMMON', 'UNASSIGNED']
+  const rootLabels = {
+    LEAF: '叶线',
+    SILK: '丝线',
+    STEM: '梗线',
+    COMMON: '公共岗位',
+    UNASSIGNED: '未配置岗位'
+  }
+
+  assignments.forEach(item => {
+    const employeeNode = {
+      key: assignmentKey(item),
+      type: 'employee',
+      label: item.userName,
+      assignment: item
+    }
+    if (!item.postId) {
+      addNodeChild(ensureRoot(roots, 'UNASSIGNED', rootLabels), employeeNode)
+      return
+    }
+
+    const isCommon = item.lineScope === 'ALL'
+      || !item.lineCode
+      || item.sectionType === 'OTHER'
+      || !item.sectionType
+    if (isCommon) {
+      const commonRoot = ensureRoot(roots, 'COMMON', rootLabels)
+      const postKey = `common-post:${item.postId}`
+      const postNode = ensureChild(commonRoot, postKey, item.postName || '公共岗位')
+      addNodeChild(postNode, employeeNode)
+      return
+    }
+
+    const rootKey = item.sectionType === 'LEAF'
+      ? 'LEAF'
+      : item.sectionType === 'SILK' ? 'SILK' : 'STEM'
+    const root = ensureRoot(roots, rootKey, rootLabels)
+    const sectionKey = `${rootKey}-section:${item.sectionId}`
+    const sectionNode = ensureChild(root, sectionKey, item.sectionName || '未分类工段')
+    const lineKey = `${sectionKey}-line:${item.lineCode}`
+    const lineNode = ensureChild(sectionNode, lineKey, lineCodeLabel(item.lineCode))
+    const postKey = `${lineKey}-post:${item.postId}`
+    const postNode = ensureChild(lineNode, postKey, item.postName || '未配置岗位')
+    addNodeChild(postNode, employeeNode)
+  })
+
+  return rootOrder
+    .map(key => roots.get(key))
+    .filter(Boolean)
+    .map(node => finalizeTreeNode(node))
+}
+
+function ensureRoot(roots, key, labels) {
+  if (!roots.has(key)) {
+    roots.set(key, {
+      key: `group:${key}`,
+      type: 'group',
+      label: labels[key],
+      children: [],
+      childMap: new Map()
+    })
+  }
+  return roots.get(key)
+}
+
+function ensureChild(parent, key, label) {
+  if (!parent.childMap.has(key)) {
+    const node = {
+      key,
+      type: 'group',
+      label,
+      children: [],
+      childMap: new Map()
+    }
+    parent.children.push(node)
+    parent.childMap.set(key, node)
+  }
+  return parent.childMap.get(key)
+}
+
+function addNodeChild(parent, child) {
+  if (child.type === 'employee') {
+    parent.children.push(child)
+    return
+  }
+}
+
+function finalizeTreeNode(node) {
+  if (node.type === 'employee') {
+    return node
+  }
+  const children = node.children
+    .map(finalizeTreeNode)
+    .sort((left, right) => {
+      if (left.type !== right.type) return left.type === 'group' ? -1 : 1
+      return String(left.label).localeCompare(String(right.label), 'zh-CN')
+    })
+  return {
+    key: node.key,
+    type: node.type,
+    label: node.label,
+    children,
+    count: countEmployeeNodes(children)
+  }
+}
+
+function countEmployeeNodes(nodes) {
+  return nodes.reduce((total, node) => {
+    if (node.type === 'employee') return total + 1
+    return total + (node.count || 0)
+  }, 0)
+}
+
+function flattenEmployeeNodes(nodes) {
+  const result = []
+  nodes.forEach(node => {
+    if (node.type === 'employee') {
+      result.push(node.assignment)
+    } else if (node.children) {
+      result.push(...flattenEmployeeNodes(node.children))
+    }
+  })
+  return result
+}
+
+function normalizeAssignmentSelection(assignments) {
+  const uniqueMap = new Map()
+  assignments.forEach(item => uniqueMap.set(assignmentKey(item), item))
+  const grouped = new Map()
+  uniqueMap.forEach(item => {
+    if (!grouped.has(item.userId)) grouped.set(item.userId, [])
+    grouped.get(item.userId).push(item)
+  })
+  const result = []
+  let duplicate = false
+  grouped.forEach(items => {
+    if (items.length > 1) duplicate = true
+    const primary = items.find(item => item.assignmentType === 'PRIMARY')
+    result.push(primary || items[0])
+  })
+  return { assignments: result, duplicate }
+}
+
+function pickPrimaryAssignments(assignments) {
+  return normalizeAssignmentSelection(assignments).assignments
+}
+
+function assignmentKey(item) {
+  return item.assignmentId
+    ? `assignment:${item.assignmentId}`
+    : `user:${item.userId}:post:${item.postId || 0}:line:${item.lineCode || ''}`
+}
+
+function uniqueValues(values) {
+  return Array.from(new Set(values.filter(value => value != null && value !== '')))
+    .sort((left, right) => String(left).localeCompare(String(right), 'zh-CN'))
+}
+
+function sectionTypeLabel(sectionType) {
+  return {
+    LEAF: '叶线',
+    SILK: '丝线',
+    STEM: '梗线',
+    OTHER: '其他'
+  }[sectionType] || sectionType
+}
+
+function lineCodeLabel(lineCode) {
+  if (!lineCode) return ''
+  const labels = {
+    LEAF_A: 'A线',
+    LEAF_B: 'B线',
+    SILK_A: 'A线',
+    SILK_B_C: 'B/C线'
+  }
+  return labels[lineCode]
+    || (String(lineCode).endsWith('线') ? String(lineCode) : `${lineCode}线`)
 }
 
 function parseMinutes(value) {
@@ -536,38 +876,82 @@ function parseMinutes(value) {
   margin-bottom: 12px;
 }
 
-.select-all {
-  padding: 10px 0 12px;
+.tree-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tree-filters :deep(.el-select) {
+  width: 100%;
+}
+
+.tree-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 12px;
   border-bottom: 1px solid #ebeef5;
 }
 
-.employee-list {
+.tree-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.tree-count {
+  margin-left: auto;
+  color: #909399;
+  font-size: 12px;
+}
+
+.member-tree-scroll {
+  min-height: 260px;
+}
+
+.tree-employee {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  padding: 4px 0;
 }
 
-.employee-row {
-  height: auto;
-  padding: 10px 0;
-  margin-right: 0;
-  border-bottom: 1px solid #f2f3f5;
-}
-
-.employee-row :deep(.el-checkbox__label) {
+.tree-employee-main {
   display: flex;
-  flex-direction: column;
-  white-space: normal;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 
-.employee-name {
+.tree-employee-name {
   color: #303133;
   font-weight: 500;
 }
 
-.employee-meta {
+.tree-employee-meta {
   margin-top: 2px;
   color: #909399;
-  font-size: 12px;
+  font-size: 11px;
+  white-space: normal;
+}
+
+.tree-group-label {
+  color: #303133;
+  font-weight: 600;
+}
+
+.tree-node-count {
+  margin-left: 6px;
+  color: #909399;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.member-tree-scroll :deep(.el-tree-node__content) {
+  min-height: 34px;
+  height: auto;
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 
 .calendar-card .el-calendar {

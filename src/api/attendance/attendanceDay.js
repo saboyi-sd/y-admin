@@ -15,6 +15,14 @@ export const getAttendanceMembers = (teamId) => {
   })
 }
 
+export const getAttendanceMemberAssignments = (teamId) => {
+  return request({
+    url: '/api/attendance/member-assignments',
+    method: 'get',
+    params: { teamId }
+  })
+}
+
 export const getAttendanceDays = (params) => {
   return request({
     url: '/api/attendance/days',

@@ -13,7 +13,7 @@
         <el-form :inline="true" :model="filterForm" class="filter-form">
           <el-form-item label="申请状态">
             <el-select v-model="filterForm.status" placeholder="请选择状态" clearable style="width: 120px">
-              <el-option label="待审批" value="APPLYING"></el-option>
+              <el-option label="审批中" value="APPLYING"></el-option>
               <el-option label="已通过" value="APPROVED"></el-option>
               <el-option label="已拒绝" value="REJECTED"></el-option>
             </el-select>
@@ -27,7 +27,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="申请人">
-            <el-input v-model="filterForm.userName" placeholder="请输入申请人姓名" clearable style="width: 120px"></el-input>
+            <el-input v-model="filterForm.username" placeholder="请输入申请人姓名" clearable style="width: 120px"></el-input>
           </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSearch">查询</el-button>
@@ -47,6 +47,11 @@
             </el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="班次" width="90">
+          <template #default="scope">
+            {{ getShiftText(scope.row.leaveShiftType) }}
+          </template>
+        </el-table-column>
         <el-table-column prop="startTime" label="开始时间" width="160">
           <template #default="scope">
             {{ formatDate(scope.row.startTime) }}
@@ -60,8 +65,8 @@
         <el-table-column prop="remark" label="备注说明" show-overflow-tooltip></el-table-column>
         <el-table-column prop="status" label="状态" width="100">
           <template #default="scope">
-            <el-tag :type="getStatusTagType(scope.row.status)">
-              {{ getStatusText(scope.row.status) }}
+            <el-tag :type="getRowStatusTagType(scope.row)">
+              {{ getRowStatusText(scope.row) }}
             </el-tag>
           </template>
         </el-table-column>
@@ -70,25 +75,35 @@
             {{ formatDate(scope.row.createTime) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="360" fixed="right" align="center">
           <template #default="scope">
-            <el-button
-              v-if="scope.row.status === 'APPLYING'"
-              size="small"
-              type="success"
-              @click="handleApprove(scope.row, 'APPROVED')"
-            >
-              通过
-            </el-button>
-            <el-button
-              v-if="scope.row.status === 'APPLYING'"
-              size="small"
-              type="danger"
-              @click="handleApprove(scope.row, 'REJECTED')"
-            >
-              拒绝
-            </el-button>
-            <el-button size="small" @click="handleViewDetail(scope.row)">详情</el-button>
+            <div class="row-actions">
+              <el-button
+                v-if="canApproveRow(scope.row)"
+                size="small"
+                type="success"
+                @click="handleApprove(scope.row, 'APPROVED')"
+              >
+                通过
+              </el-button>
+              <el-button
+                v-if="canApproveRow(scope.row)"
+                size="small"
+                type="danger"
+                @click="handleApprove(scope.row, 'REJECTED')"
+              >
+                拒绝
+              </el-button>
+              <el-button size="small" @click="handleViewDetail(scope.row)">详情</el-button>
+              <el-button
+                size="small"
+                type="primary"
+                class="print-word-button"
+                @click="handlePrintWord(scope.row)"
+              >
+                打印Word
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -157,6 +172,9 @@
           <el-descriptions-item label="所在班组">{{ currentLeave?.groupName }}</el-descriptions-item>
           <el-descriptions-item label="申请时间">{{ formatDate(currentLeave?.createTime) }}</el-descriptions-item>
           <el-descriptions-item label="请假类型">{{ getTypeText(currentLeave?.leaveType) }}</el-descriptions-item>
+          <el-descriptions-item label="请假班次">
+            {{ getShiftText(currentLeave?.leaveShiftType) }}
+          </el-descriptions-item>
           <el-descriptions-item label="状态">
             <el-tag :type="getStatusTagType(currentLeave?.status)">
               {{ getStatusText(currentLeave?.status) }}
@@ -177,7 +195,12 @@
 <script>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getLeaveApplications, approveLeaveApplication } from '@/api/attendance/leave'
+import {
+  approveDeptLeave,
+  approveGroupLeave,
+  downloadLeaveWord,
+  getLeaveApplications
+} from '@/api/attendance/leave'
 
 export default {
   name: 'LeaveApproval',
@@ -204,15 +227,23 @@ export default {
       comment: ''
     })
     const approving = ref(false)
+    const currentUser = JSON.parse(localStorage.getItem('userInfo') || '{}')
+    const managementApprover = ['主任', '副主任', '管理员'].includes(
+      currentUser.groupRole || ''
+    )
+    const groupApprover = !managementApprover && ['班长', '副班长'].includes(
+      currentUser.classRole || currentUser.mangerName
+    )
 
     // 获取请假申请列表
     const fetchLeaveList = async () => {
       loading.value = true
       try {
-        if(JSON.parse(localStorage.getItem('userInfo')).mangerName === '班长'){
-          filterForm.value.role = 'GROUP',
-          filterForm.value.groupName = JSON.parse(localStorage.getItem('userInfo')).className
-        }else {
+        const userInfo = JSON.parse(localStorage.getItem('userInfo'))
+        if (groupApprover) {
+          filterForm.value.role = 'GROUP'
+          filterForm.value.groupName = userInfo.className
+        } else {
           filterForm.value.approveRole = 'DEPT'
         }
         const params = {
@@ -220,7 +251,6 @@ export default {
           pageSize: pageSize.value,
           ...filterForm.value
         }
-        console.log('params:', params)
         const response = await getLeaveApplications(params)
         leaveList.value = response.data.list || []
         total.value = response.data.total || 0
@@ -243,7 +273,7 @@ export default {
       filterForm.value = {
         status: '',
         leaveType: '',
-        userName: ''
+        username: ''
       }
       handleSearch()
     }
@@ -276,11 +306,18 @@ export default {
     const confirmApprove = async (status) => {
       approving.value = true
       try {
-        await approveLeaveApplication(currentLeave.value.id, {
-          status,
-          comment: approveForm.value.comment
-        })
-        ElMessage.success(status === 'approved' ? '审批通过' : '审批拒绝')
+        const userInfo = JSON.parse(localStorage.getItem('userInfo'))
+        const groupApprover = ['班长', '副班长'].includes(userInfo.classRole || userInfo.mangerName)
+        const payload = {
+          approveStatus: status,
+          approveOpinion: approveForm.value.comment
+        }
+        if (groupApprover) {
+          await approveGroupLeave(currentLeave.value.id, payload)
+        } else {
+          await approveDeptLeave(currentLeave.value.id, payload)
+        }
+        ElMessage.success(status === 'APPROVED' ? '审批通过' : '审批拒绝')
         approveDialogVisible.value = false
         fetchLeaveList()
       } catch (error) {
@@ -295,6 +332,35 @@ export default {
     const handleViewDetail = (row) => {
       currentLeave.value = row
       detailDialogVisible.value = true
+    }
+
+    const handlePrintWord = async (row) => {
+      try {
+        const response = await downloadLeaveWord(row.id)
+        const blob = new Blob([response.data], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `员工请假单_${row.userName}_${String(row.startTime).slice(0, 10)}.docx`
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        URL.revokeObjectURL(url)
+        ElMessage.success('请假单已生成')
+      } catch (error) {
+        // 通用请求错误已由 request.js 统一提示。
+      }
+    }
+
+    const canApproveRow = (row) => {
+      if (row.status !== 'APPLYING') return false
+      if (groupApprover) {
+        return row.groupApproveStatus === 'PENDING'
+      }
+      return row.groupApproveStatus === 'APPROVED'
+        && row.deptApproveStatus === 'PENDING'
     }
 
     // 格式化日期
@@ -329,6 +395,15 @@ export default {
       return typeMap[type] || ''
     }
 
+    const getShiftText = (shiftType) => {
+      const shiftMap = {
+        DAY: '白班',
+        MID: '中班',
+        NIGHT: '夜班'
+      }
+      return shiftMap[shiftType] || '-'
+    }
+
     // 获取状态文本
     const getStatusText = (status) => {
       const statusMap = {
@@ -341,6 +416,18 @@ export default {
       return statusMap[status] || status
     }
 
+    const getRowStatusText = (row) => {
+      if (row.status === 'APPLYING') {
+        if (row.groupApproveStatus === 'APPROVED' && row.deptApproveStatus === 'PENDING') {
+          return '主任待审批'
+        }
+        if (row.groupApproveStatus === 'PENDING') {
+          return '班长待审批'
+        }
+      }
+      return getStatusText(row.status)
+    }
+
     // 获取状态标签类型
     const getStatusTagType = (status) => {
       const statusMap = {
@@ -351,6 +438,13 @@ export default {
         'CANCELLED': 'info'
       }
       return statusMap[status] || ''
+    }
+
+    const getRowStatusTagType = (row) => {
+      if (row.status === 'APPLYING') {
+        return 'warning'
+      }
+      return getStatusTagType(row.status)
     }
 
     onMounted(() => {
@@ -377,11 +471,16 @@ export default {
       handleApprove,
       confirmApprove,
       handleViewDetail,
+      handlePrintWord,
+      canApproveRow,
       formatDate,
       getTypeText,
+      getShiftText,
       getTypeTagType,
       getStatusText,
-      getStatusTagType
+      getRowStatusText,
+      getStatusTagType,
+      getRowStatusTagType
     }
   }
 }
@@ -430,5 +529,28 @@ export default {
 
 .detail-content {
   padding: 20px 0;
+}
+
+.print-word-button {
+  min-width: 82px;
+  color: #fff !important;
+  background-color: #409eff !important;
+  border-color: #409eff !important;
+}
+
+.print-word-button :deep(span) {
+  color: #fff !important;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.row-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 </style>

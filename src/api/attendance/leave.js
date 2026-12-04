@@ -14,33 +14,42 @@ export const getLeaveApplications = (params) => {
 // 获取单个请假申请详情
 export const getLeaveApplicationDetail = (id) => {
   return request({
-    url: `/api/leave/${id}`,
-    method: 'get'
+    url: '/api/leave/detail',
+    method: 'get',
+    params: { id }
   })
 }
 
 // 提交请假申请
 export const submitLeaveApplication = (data) => {
   return request({
-    url: '/api/leave',
+    url: '/api/leave/apply',
     method: 'post',
     data
   })
 }
 
 // 审批请假申请
-export const approveLeaveApplication = (id, data) => {
+export const approveGroupLeave = (id, data) => {
   return request({
-    url: `/attendance/leave/${id}/approve`,
-    method: 'put',
+    url: `/api/leave/${id}/group-approve`,
+    method: 'post',
     data
   })
 }
 
-// 删除请假申请
-export const deleteLeaveApplication = (id) => {
+export const approveDeptLeave = (id, data) => {
   return request({
-    url: `/attendance/leave/${id}`,
-    method: 'delete'
+    url: `/api/leave/${id}/dept-approve`,
+    method: 'post',
+    data
+  })
+}
+
+export const downloadLeaveWord = (id) => {
+  return request({
+    url: `/api/leave/${id}/export-word`,
+    method: 'get',
+    responseType: 'blob'
   })
 }
