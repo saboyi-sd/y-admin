@@ -69,3 +69,20 @@ export function getOperationList() {
     method: 'get'
   })
 }
+
+// 获取批次的袋明细列表
+export function getBatchBags(batchId) {
+  return request({
+    url: `/api/dottle/bags/${batchId}`,
+    method: 'get'
+  })
+}
+
+// 按批次号导出残烟丝标识单Word
+export function exportDottleWord(batchId) {
+  return request({
+    url: `/api/dottle/export/${batchId}`,
+    method: 'get',
+    responseType: 'blob'
+  })
+}

@@ -320,6 +320,16 @@ const routes = [
             path: 'stat',
             component: () => import('@/views/study/stat.vue'),
             meta: { title: '学习统计' }
+          },
+          {
+            path: 'question',
+            component: () => import('@/views/exam/question.vue'),
+            meta: { title: '题库管理' }
+          },
+          {
+            path: 'paper',
+            component: () => import('@/views/exam/paper.vue'),
+            meta: { title: '试卷管理' }
           }
           ]
         }

@@ -151,6 +151,16 @@ export const menuConfig = [
           path: '/learning/stat',
           name: 'Stat',
           meta: { title: '学习统计', icon: 'PieChart' } // 如果子菜单不需要图标，可以空着
+        },
+        {
+          path: '/learning/question',
+          name: 'Question',
+          meta: { title: '题库管理', icon: 'Notebook' } // 如果子菜单不需要图标，可以空着
+        },
+        {
+          path: '/learning/paper',
+          name: 'Paper',
+          meta: { title: '试卷管理', icon: 'Document' } // 如果子菜单不需要图标，可以空着
         }
       ]
     }
