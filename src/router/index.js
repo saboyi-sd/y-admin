@@ -9,6 +9,7 @@ const UserManagement = () => import('@/views/system/UserManagement.vue')
 const TobaccoGradeManagement = () => import('@/views/system/TobaccoGradeManagement.vue')
 const TobaccoInventory = () => import('@/views/table/TobaccoInventory.vue')
 const Dottle = () => import('@/views/table/Dottle.vue')
+const ReturnTobacco = () => import('@/views/table/ReturnTobacco.vue')
 const BoxSkinManagement = () => import('@/views/table/BoxSkinManagement.vue')
 const ProductionManagement = () => import('@/views/table/ProductionManagement.vue')
 const WorkOrderManagement = () => import('@/views/table/WorkOrderManagement.vue')
@@ -211,6 +212,15 @@ const routes = [
             component: Dottle,
             meta: {
               title: '残烟丝管理',
+              requiresAuth: true
+            }
+          },
+          {
+            path: '/table/return-tobacco',
+            name: 'ReturnTobaccoManagement',
+            component: ReturnTobacco,
+            meta: {
+              title: '回退烟丝管理',
               requiresAuth: true
             }
           },

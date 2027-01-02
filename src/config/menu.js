@@ -35,6 +35,11 @@ export const menuConfig = [
           meta: { title: '残烟丝管理', icon: 'Aim' } // 如果子菜单不需要图标，可以空着
         },
         {
+          path: '/table/return-tobacco',
+          name: 'ReturnTobaccoManagement',
+          meta: { title: '回退烟丝管理', icon: 'Files' } // 如果子菜单不需要图标，可以空着
+        },
+        {
           path: '/table/box-skin',
           name: 'BoxSkinManagement',
           meta: { title: '箱皮管理', icon: 'Box' } // 如果子菜单不需要图标，可以空着

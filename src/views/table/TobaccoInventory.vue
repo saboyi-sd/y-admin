@@ -349,6 +349,55 @@
         </el-table-column>
       </el-table-column>
 
+      <!-- 退库烟丝 -->
+      <el-table-column label="退库烟丝" align="center" min-width="250">
+        <el-table-column label="类别" width="90" align="center">
+          <template #default="{ row }">
+            <el-select
+              v-if="row.isNew"
+              v-model="row.returnType"
+              size="small"
+              @change="handleDataChange(row)"
+            >
+              <el-option label="木箱" value="木箱" />
+              <el-option label="纸箱" value="纸箱" />
+            </el-select>
+            <span v-else>{{ row.returnType || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="数量" width="80" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-if="row.isNew"
+              v-model="row.returnCount"
+              :min="0"
+              :max="9999"
+              size="small"
+              controls-position="right"
+              @change="handleDataChange(row)"
+              placeholder="0"
+            />
+            <span v-else>{{ row.returnCount ?? '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="重量(kg)" width="90" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-if="row.isNew"
+              v-model="row.returnWeight"
+              :min="0"
+              :max="999999"
+              :precision="2"
+              size="small"
+              controls-position="right"
+              @change="handleDataChange(row)"
+              placeholder="0"
+            />
+            <span v-else>{{ row.returnWeight ?? '-' }}</span>
+          </template>
+        </el-table-column>
+      </el-table-column>
+
       <!-- 结余箱皮数 -->
       <el-table-column label="结余箱皮" align="center" min-width="140">
         <el-table-column label="大箱" width="90" align="center">
@@ -605,6 +654,36 @@
           </el-col>
         </el-row>
 
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="退库类别" prop="returnType">
+              <el-select v-model="editForm.returnType" style="width: 100%">
+                <el-option label="木箱" value="木箱" />
+                <el-option label="纸箱" value="纸箱" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="退库数量" prop="returnCount">
+              <el-input-number v-model="editForm.returnCount" :min="0" :max="9999" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="退库重量(kg)" prop="returnWeight">
+              <el-input-number
+                v-model="editForm.returnWeight"
+                :min="0"
+                :max="999999"
+                :precision="2"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
         <el-alert
           title="保存后系统会按日期、班次顺序重新计算该记录及其后续库存。"
           type="info"
@@ -696,7 +775,10 @@ const editForm = reactive({
   dosingLarge: 0,
   dosingSmall: 0,
   shellLargePulled: 0,
-  shellSmallPulled: 0
+  shellSmallPulled: 0,
+  returnType: '木箱',
+  returnCount: 0,
+  returnWeight: 0
 })
 
 // 表单验证规则
@@ -895,7 +977,10 @@ const openEditDialog = (row) => {
     dosingLarge: row.dosingLarge || 0,
     dosingSmall: row.dosingSmall || 0,
     shellLargePulled: row.shellLargePulled || 0,
-    shellSmallPulled: row.shellSmallPulled || 0
+    shellSmallPulled: row.shellSmallPulled || 0,
+    returnType: row.returnType || '木箱',
+    returnCount: row.returnCount || 0,
+    returnWeight: row.returnWeight || 0
   })
   showEditDialog.value = true
 }
@@ -911,7 +996,10 @@ const resetEditForm = () => {
     dosingLarge: 0,
     dosingSmall: 0,
     shellLargePulled: 0,
-    shellSmallPulled: 0
+    shellSmallPulled: 0,
+    returnType: '木箱',
+    returnCount: 0,
+    returnWeight: 0
   })
   editFormRef.value?.clearValidate()
 }
@@ -987,6 +1075,9 @@ const confirmAddData = async () => {
       shellSmallPulled: addForm.shellSmallPulled || 0,
       shellBalanceLarge: initialShellBalanceLarge,
       shellBalanceSmall: initialShellBalanceSmall,
+      returnType: '木箱',
+      returnCount: 0,
+      returnWeight: 0,
       saving: false,
       modified: true,
       isNew: true // 标记为新数据，可以编辑
